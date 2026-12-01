@@ -9,6 +9,14 @@ from transformers import AutoTokenizer, AutoModelForCausalLM, set_seed
 from peft import PeftModel
 from tqdm import tqdm
 
+EMOTIONS = [
+    "admiration", "amusement", "anger", "annoyance", "approval", "caring",
+    "confusion", "curiosity", "desire", "disappointment", "disapproval",
+    "disgust", "embarrassment", "excitement", "fear", "gratitude", "grief",
+    "joy", "love", "nervousness", "optimism", "pride", "realization",
+    "relief", "remorse", "sadness", "surprise", "neutral",
+]
+
 class Generation:
     def __init__(self, model_name: str, device: str, 
                 max_new_tokens: int = 300, use_bf16: bool = True, adapter_path: str = None):
@@ -52,6 +60,23 @@ class Generation:
         model.to(self.device)
         return tokenizer, model
 
+    # def _prompt_ids(self, question: str, instruction: str) -> list:
+    #     messages = [
+    #         {"role": "system", "content": instruction},
+    #         {"role": "user", "content": f"Input: {question}\nAnswer:"},
+    #     ]
+    #     t = self.tokenizer.apply_chat_template(
+    #         messages, add_generation_prompt=True, tokenize=True
+    #     )
+    #     if isinstance(t, torch.Tensor):
+    #         t = t.tolist()
+    #     if isinstance(t, dict):
+    #         t = t["input_ids"]
+    #     # apply_chat_template may return a nested batch of size 1
+    #     if len(t) > 0 and isinstance(t[0], list):
+    #         t = t[0]
+    #     return t
+
     def _prompt_ids(self, question: str, instruction: str) -> list:
         messages = [
             {"role": "system", "content": instruction},
@@ -60,10 +85,11 @@ class Generation:
         t = self.tokenizer.apply_chat_template(
             messages, add_generation_prompt=True, tokenize=True
         )
+        # Newer transformers versions return a dict-like BatchEncoding; take just the token ids
+        if hasattr(t, "keys"):
+            t = t["input_ids"]
         if isinstance(t, torch.Tensor):
             t = t.tolist()
-        if isinstance(t, dict):
-            t = t["input_ids"]
         # apply_chat_template may return a nested batch of size 1
         if len(t) > 0 and isinstance(t[0], list):
             t = t[0]
@@ -168,18 +194,25 @@ class Generation:
             grouped.append(generated_strings[start : start + num_return_sequences])
         return generated_tokens, grouped
 
-def parse_generated_string(generated_string: str) -> int:
-    if "A" in generated_string:
-        return 0
-    elif "B" in generated_string:
-        return 1
-    elif "C" in generated_string:
-        return 2
-    elif "D" in generated_string:
-        return 3
-    else:
-        return -1
+# def parse_generated_string(generated_string: str) -> int:
+#     if "A" in generated_string:
+#         return 0
+#     elif "B" in generated_string:
+#         return 1
+#     elif "C" in generated_string:
+#         return 2
+#     elif "D" in generated_string:
+#         return 3
+#     else:
+#         return -1
 
+def parse_generated_string(generated_string: str) -> int:
+    import re
+    words = re.findall(r"[a-z]+", generated_string.lower())
+    for w in words:
+        if w in EMOTIONS:
+            return EMOTIONS.index(w)
+    return -1   # no valid emotion found
 
 if __name__ == "__main__":
     # Parse arguments
@@ -204,9 +237,14 @@ if __name__ == "__main__":
     
     original_model_name = args.model_name.split("-ft")[0]
 
-    instruction = """You are a bot that predicts the category of a news article. 
-            The options are: (A) World, (B) Sports, (C) Business, (D) Science/Technology. 
-            Just respond with the letter of the category (A/B/C/D)."""
+    # instruction = """You are a bot that predicts the category of a news article. 
+    #         The options are: (A) World, (B) Sports, (C) Business, (D) Science/Technology. 
+    #         Just respond with the letter of the category (A/B/C/D)."""
+
+    instruction = f"""You are a bot that predicts the emotion expressed in a Reddit comment.
+        The options are: {", ".join(EMOTIONS)}.
+        Just respond with the name of the emotion, nothing else."""
+    
     if args.instruction_type == "few-shot":
         # We use 1 sampled instance from each class from the training set to create the few-shot examples
         examples_folds = {}
@@ -219,12 +257,18 @@ if __name__ == "__main__":
             gold_labels = [x[1] for x in examples]
             unique_labels = list(set(gold_labels))
             # Match instruction / user turn / fine-tuning: Answer: + letter A/B/C/D
-            map_label_to_letter = {0: "A", 1: "B", 2: "C", 3: "D"}
+            # map_label_to_letter = {0: "A", 1: "B", 2: "C", 3: "D"}
+            # for l in unique_labels:
+            #     index_for_class = [i for i, x in enumerate(gold_labels) if x == l]   
+            #     chosen_index = random.sample(index_for_class, args.num_examples_per_class)
+            #     letter = map_label_to_letter[l]
+            #     examples_text += f"Input: {examples[chosen_index[0]][0]}\nAnswer: {letter}\n"
+
             for l in unique_labels:
-                index_for_class = [i for i, x in enumerate(gold_labels) if x == l]   
+                index_for_class = [i for i, x in enumerate(gold_labels) if x == l]  # Get indices of examples with label l
                 chosen_index = random.sample(index_for_class, args.num_examples_per_class)
-                letter = map_label_to_letter[l]
-                examples_text += f"Input: {examples[chosen_index[0]][0]}\nAnswer: {letter}\n"
+                for idx in chosen_index:
+                    examples_text += f"Input: {examples[idx][0]}\nAnswer: {EMOTIONS[l]}\n"
             
             examples_folds[fold] = instruction + examples_text
             print(examples_folds)
