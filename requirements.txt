@@ -18,3 +18,6 @@ jax
 numpyro
 arviz
 textstat
+transformers
+peft
+trl

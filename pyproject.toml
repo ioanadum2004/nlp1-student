@@ -13,6 +13,7 @@ dependencies = [
     "nltk>=3.10.4",
     "numpy>=2.4.6",
     "pandas>=3.1.1",
+    "peft>=0.22.0",
     "scikit-learn>=1.9.1",
     "scipy>=1.17.1",
     "seaborn>=0.13.2",
@@ -20,4 +21,6 @@ dependencies = [
     "tokenizers>=0.23.3",
     "torch>=2.15.0",
     "tqdm>=4.70.1",
+    "transformers>=5.26.0",
+    "trl>=1.19.0",
 ]
