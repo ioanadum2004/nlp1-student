@@ -6,9 +6,11 @@ import json
 
 from datasets import Dataset
 import torch
-from transformers import AutoTokenizer,AutoModelForCausalLM, DataCollatorForLanguageModeling
+from transformers import AutoTokenizer, AutoModelForCausalLM
 from peft import LoraConfig, get_peft_model
 from trl import SFTConfig, SFTTrainer
+
+from generate import EMOTIONS
 
 class FineTuning:
     def __init__(self, device: str, model_name: str, use_bf16: bool):
@@ -78,18 +80,16 @@ class FineTuning:
         self.model.print_trainable_parameters()
 
     def _create_text_from_example(self, example):
-        instruction = """You are a bot that predicts the category of a news article. 
-        The options are: (A) World, (B) Sports, (C) Business, (D) Science/Technology. 
-        Just respond with the letter of the category (A/B/C/D).\n\n"""
+        instruction = f"""You are a bot that predicts the emotion expressed in a Reddit comment.
+        The options are: {", ".join(EMOTIONS)}.
+        Just respond with the name of the emotion, nothing else."""
 
-        #{0: "World", 1: "Sports", 2: "Business", 3: "Science/Technology"}
-        map_label_to_topic = {0: "A", 1: "B", 2: "C", 3: "D"}
-        topic = map_label_to_topic[example[1]]
+        emotion = EMOTIONS[example[1]]
 
         instance = f"Input: {example[0]}\nAnswer:"
         datapoint = [{"role": "system", "content": f"{instruction}"},
                     {"role": "user", "content": instance},
-                    {"role": "assistant", "content": topic}]
+                    {"role": "assistant", "content": emotion}]
         
         return datapoint
     
@@ -129,12 +129,8 @@ class FineTuning:
         tokenized_training_dataset = tokenized_training_dataset.with_format("torch")
         tokenized_validation_dataset = tokenized_validation_dataset.with_format("torch")
 
-        # Create the data collator
-        data_collator = DataCollatorForLanguageModeling(tokenizer=self.tokenizer, mlm=False)
-
-        # Train the LoRA adapter
-        trainer = SFTTrainer(model=self.model, args=self.training_args, train_dataset=tokenized_training_dataset, 
-                            eval_dataset=tokenized_validation_dataset, data_collator=data_collator, processing_class=self.tokenizer)
+        trainer = SFTTrainer(model=self.model, args=self.training_args, train_dataset=tokenized_training_dataset,
+                            eval_dataset=tokenized_validation_dataset, processing_class=self.tokenizer)
 
         trainer.train()
 
