@@ -2,6 +2,7 @@ import os
 import json
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score
 from datasets import load_dataset
+import matplotlib.pyplot as plt
 
 
 def evaluate_predictions(output_path, model_name, instruction_type, print_results=True):
@@ -28,19 +29,48 @@ def evaluate_predictions(output_path, model_name, instruction_type, print_result
 
         dict_performance[fold] = {
             "accuracy": accuracy_score(gold, preds),
-            "precision": precision_score(gold, preds, average="macro"),
-            "recall": recall_score(gold, preds, average="macro"),
-            "f1": f1_score(gold, preds, average="macro")
+            "precision": precision_score(gold, preds, average="macro", zero_division=0),
+            "recall": recall_score(gold, preds, average="macro", zero_division=0),
+            "f1": f1_score(gold, preds, average="macro", zero_division=0),
+            "macro F1": f1_score(gold, preds, average="macro", zero_division=0),
+            "micro F1": f1_score(gold, preds, average="micro", zero_division=0),
+            "weighted F1": f1_score(gold, preds, average="weighted", zero_division=0)
         }
     
     if print_results:
         for fold, result in dict_performance.items():
             print(f"Fold {fold}:")
-            print(f"Accuracy: {result['accuracy']}")
-            print(f"Precision: {result['precision']}")
-            print(f"Recall: {result['recall']}")
-            print(f"F1: {result['f1']}")
+            print(f"Accuracy: {result['accuracy']:.4f}")
+            print(f"Precision: {result['precision']:.4f}")
+            print(f"Recall: {result['recall']:.4f}")
+            print(f"F1: {result['f1']:.4f}")
+            print(f"Macro F1: {result['macro F1']:.4f}")
+            print(f"Micro F1: {result['micro F1']:.4f}")
+            print(f"Weighted F1: {result['weighted F1']:.4f}")
             print("--------------------------------")
         
     return dict_performance
 
+def plot_results(results_0_shot, results_few_shot):
+    fig, axs = plt.subplots(1, 4, figsize=(25, 5))
+    axs[3].bar(results_0_shot.keys(), [x["precision"] for x in results_0_shot.values()], label="0-shot", alpha=0.5)
+    axs[3].bar(results_few_shot.keys(), [x["precision"] for x in results_few_shot.values()], label="few-shot", alpha=0.5)
+    axs[3].legend(loc="lower right")
+    axs[3].set_title("Precision")
+    
+    axs[2].bar(results_0_shot.keys(), [x["recall"] for x in results_0_shot.values()], label="0-shot", alpha=0.5)
+    axs[2].bar(results_few_shot.keys(), [x["recall"] for x in results_few_shot.values()], label="few-shot", alpha=0.5)
+    axs[2].legend(loc="lower right")
+    axs[2].set_title("Recall")
+    
+    axs[1].bar(results_0_shot.keys(), [x["macro F1"] for x in results_0_shot.values()], label="0-shot", alpha=0.5)
+    axs[1].bar(results_few_shot.keys(), [x["macro F1"] for x in results_few_shot.values()], label="few-shot", alpha=0.5)
+    axs[1].legend(loc="lower right")
+    axs[1].set_title("Macro F1")
+    
+    axs[0].bar(results_0_shot.keys(), [x["accuracy"] for x in results_0_shot.values()], label="0-shot", alpha=0.5)
+    axs[0].bar(results_few_shot.keys(), [x["accuracy"] for x in results_few_shot.values()], label="few-shot", alpha=0.5)
+    axs[0].legend(loc="lower right")
+    axs[0].set_title("Accuracy")
+    
+    plt.show()
