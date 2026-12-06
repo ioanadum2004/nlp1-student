@@ -148,8 +148,6 @@ class Generation:
                 input_ids,
                 attention_mask=attention_mask,
                 do_sample=False,
-                temperature=0.0,
-                top_k=0,
                 **self._gen_kw(),
             )
         return self._decode_new_tokens(outputs, input_ids.shape[-1])
@@ -237,7 +235,15 @@ if __name__ == "__main__":
     args.add_argument("--adapter_path", type=str, default=None)
     args.add_argument("--num_examples_per_class", type=int, default=1)
     args.add_argument("--batch_size", type=int, default=16)
+    args.add_argument("--temperature", type=float, default=None)
+    args.add_argument("--top_p", type=float, default=1.0)
     args = args.parse_args()
+
+    run_name = args.model_name
+    if args.temperature is not None:
+        run_name += f"-t{args.temperature}"
+        if args.top_p != 1.0:
+            run_name += f"-p{args.top_p}"
 
     random.seed(args.seed)
 
@@ -292,13 +298,20 @@ if __name__ == "__main__":
         data = list(data)
         n = len(data)
 
-        # Pass 1: batched greedy decoding
-        for start in tqdm(range(0, n, batch_size), desc=f"fold {fold} greedy"):
+        sampling = args.temperature is not None
+        desc = f"fold {fold} " + (f"sample t={args.temperature}" if sampling else "greedy")
+        for start in tqdm(range(0, n, batch_size), desc=desc):
             batch = data[start : start + batch_size]
             sentences = [s for s, _ in batch]
             labels = [l for _, l in batch]
 
-            _, generated_strings = gen.generate_greedy_batch(sentences, instruction)
+            if sampling:
+                _, generated_strings = gen.generate_samples_batch(
+                    sentences, instruction, num_return_sequences=1,
+                    seed=seed + start, temperature=args.temperature, top_p=args.top_p,
+                )
+            else:
+                _, generated_strings = gen.generate_greedy_batch(sentences, instruction)
 
             for offset, (sentence, label, generated_string) in enumerate(
                 zip(sentences, labels, generated_strings)
@@ -341,7 +354,7 @@ if __name__ == "__main__":
                     )
         
         #Save the predictions for fold
-        with open(os.path.join(args.output_path, f"{args.model_name}_{args.instruction_type}_{fold}.json"), "w") as f:
+        with open(os.path.join(args.output_path, f"{run_name}_{args.instruction_type}_{fold}.json"), "w") as f:
             # JSON keys must be strings
             json.dump({str(k): v for k, v in save_data_dict[fold].items()}, f, indent=4)
 
