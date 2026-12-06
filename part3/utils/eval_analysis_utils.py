@@ -31,7 +31,6 @@ def evaluate_predictions(output_path, model_name, instruction_type, print_result
             "accuracy": accuracy_score(gold, preds),
             "precision": precision_score(gold, preds, average="macro", zero_division=0),
             "recall": recall_score(gold, preds, average="macro", zero_division=0),
-            "f1": f1_score(gold, preds, average="macro", zero_division=0),
             "macro F1": f1_score(gold, preds, average="macro", zero_division=0),
             "micro F1": f1_score(gold, preds, average="micro", zero_division=0),
             "weighted F1": f1_score(gold, preds, average="weighted", zero_division=0)
@@ -43,7 +42,6 @@ def evaluate_predictions(output_path, model_name, instruction_type, print_result
             print(f"Accuracy: {result['accuracy']:.4f}")
             print(f"Precision: {result['precision']:.4f}")
             print(f"Recall: {result['recall']:.4f}")
-            print(f"F1: {result['f1']:.4f}")
             print(f"Macro F1: {result['macro F1']:.4f}")
             print(f"Micro F1: {result['micro F1']:.4f}")
             print(f"Weighted F1: {result['weighted F1']:.4f}")
