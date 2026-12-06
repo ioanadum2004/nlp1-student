@@ -40,11 +40,22 @@ class Generation:
             mid = "Qwen/Qwen2.5-0.5B-Instruct"
         elif model_name == "qwen-0.5b-instruct-ft-lora":
             mid = "Qwen/Qwen2.5-0.5B-Instruct"
+        elif model_name == "qwen3.5-0.8b":
+            mid = "Qwen/Qwen3.5-0.8B"
         else:
             raise ValueError(f"Model {model_name} not found")
 
+        # if "ft-lora" in model_name:
+        #     adapter_path = self.adapter_path
+        #     base_model = AutoModelForCausalLM.from_pretrained(mid, **kwargs)
+        #     model = PeftModel.from_pretrained(base_model, adapter_path)
+        #     tokenizer = AutoTokenizer.from_pretrained(adapter_path)
         if "ft-lora" in model_name:
+            from peft import PeftConfig
             adapter_path = self.adapter_path
+            # Use the base model the adapter was actually trained on
+            mid = PeftConfig.from_pretrained(adapter_path).base_model_name_or_path
+            print("Loading base model for adapter:", mid)
             base_model = AutoModelForCausalLM.from_pretrained(mid, **kwargs)
             model = PeftModel.from_pretrained(base_model, adapter_path)
             tokenizer = AutoTokenizer.from_pretrained(adapter_path)
@@ -219,17 +230,27 @@ if __name__ == "__main__":
     args = argparse.ArgumentParser()
     args.add_argument("--fold", type=int, default=None)
     args.add_argument("--instruction_type", type=str, default="0-shot", choices=["0-shot", "few-shot"])
-    args.add_argument("--device", type=str, default="cuda")
-    args.add_argument("--model_name", type=str, default="qwen-0.5b-instruct", choices=["qwen-0.5b-instruct", "llama-3b-instruct", "qwen-0.5b-instruct-ft-lora"])
+    # args.add_argument("--model_name", type=str, default="qwen-0.5b-instruct", choices=["qwen-0.5b-instruct", "llama-3b-instruct", "qwen-0.5b-instruct-ft-lora"])
     args.add_argument("--input_path", type=str, default="/home/eilia/nlp1/part3/data/cross_validation_sets.pkl")
     args.add_argument("--output_path", type=str, default="/home/eilia/nlp1/part3/predictions")
     args.add_argument("--seed", type=int, default=0)
     args.add_argument("--adapter_path", type=str, default=None)
     args.add_argument("--num_examples_per_class", type=int, default=1)
     args.add_argument("--batch_size", type=int, default=16)
+    args.add_argument("--model_name", type=str, default="qwen-0.5b-instruct", choices=["qwen-0.5b-instruct", "llama-3b-instruct", "qwen-0.5b-instruct-ft-lora", "qwen3.5-0.8b"])
+    args.add_argument("--device", type=str, default="auto")
     args = args.parse_args()
 
     random.seed(args.seed)
+
+    if args.device == "auto":
+        if torch.cuda.is_available():
+            args.device = "cuda"
+        elif torch.backends.mps.is_available():
+            args.device = "mps"
+        else:
+            args.device = "cpu"
+    print("Using device:", args.device)
 
     # Load cross validation sets
     with open(args.input_path, "rb") as f:
@@ -337,12 +358,24 @@ if __name__ == "__main__":
 
     predictions = {}
 
+    # def resolve_adapter_path(fold):
+    #     # Base models ignore adapters; only FT LoRA needs a fold-specific path.
+    #     if "ft-lora" not in args.model_name:
+    #         return None
+    #     if args.adapter_path is None:
+    #         raise ValueError("--adapter_path is required when using a fine-tuned LoRA model")
+    #     return f"{args.adapter_path}/{original_model_name}-fold-{fold}/lora-adapter"
+
     def resolve_adapter_path(fold):
-        # Base models ignore adapters; only FT LoRA needs a fold-specific path.
+        # Base models ignore adapters; only FT LoRA needs a path.
         if "ft-lora" not in args.model_name:
             return None
         if args.adapter_path is None:
             raise ValueError("--adapter_path is required when using a fine-tuned LoRA model")
+        # If the path itself is an adapter folder (e.g. a checkpoint), use it directly
+        if os.path.exists(os.path.join(args.adapter_path, "adapter_config.json")):
+            return args.adapter_path
+        # Otherwise: the tutorial's one-adapter-per-fold layout
         return f"{args.adapter_path}/{original_model_name}-fold-{fold}/lora-adapter"
 
     def free_generation(gen):
