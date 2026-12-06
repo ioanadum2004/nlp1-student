@@ -30,6 +30,8 @@ class FineTuning:
             mid = "meta-llama/Llama-3.2-3B-Instruct"
         elif self.model_name == "qwen-0.5b-instruct":
             mid = "Qwen/Qwen2.5-0.5B-Instruct"
+        elif self.model_name == "qwen3.5-0.8B":
+            mid = "Qwen/Qwen3.5-0.8B"
         else:
             raise ValueError(f"Model {self.model_name} not found")
 
